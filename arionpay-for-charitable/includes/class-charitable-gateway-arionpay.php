@@ -195,6 +195,10 @@ class Charitable_Gateway_ArionPay extends Charitable_Gateway {
 	 * @throws \RuntimeException When no invoice can be made.
 	 */
 	private function payment_page_url( $donation_id ) {
+		if ( get_post_meta( $donation_id, '_arionpay_test', true ) && ! charitable_get_option( 'test_mode', false ) ) {
+			// A test invoice can be paid with pretend money: once the site is live, a test donation gets no payment page.
+			throw new \RuntimeException( 'This donation was made in test mode and this site is now in live mode. Please make a new donation.' );
+		}
 		$client     = $this->client();
 		$attempt    = max( 1, (int) get_post_meta( $donation_id, '_arionpay_attempt', true ) );
 		$invoice_id = (string) get_post_meta( $donation_id, '_arionpay_invoice_id', true );
@@ -301,7 +305,9 @@ class Charitable_Gateway_ArionPay extends Charitable_Gateway {
 		} catch ( \ArionPay\SignatureException $e ) {
 			self::respond( 401, array( 'error' => 'invalid signature' ) );
 		}
-		if ( \ArionPay\Webhook::isTestEvent( $event ) ) {
+		// "Send test webhook" events (ids evt_test_... and inv_test_...) never touch a donation. Not the top-level "test"
+		// flag: since ArionPay 2.0.78 real events of test invoices carry it too, and in test mode those still complete it.
+		if ( 0 === strpos( (string) $event['id'], 'evt_test_' ) || 0 === strpos( (string) ( $event['data']['invoice']['id'] ?? '' ), 'inv_test_' ) ) {
 			self::respond( 200, array( 'received' => true, 'test' => true ) );
 		}
 		$invoice     = $event['data']['invoice'];
@@ -421,6 +427,12 @@ class Charitable_Gateway_ArionPay extends Charitable_Gateway {
 			|| $paid !== $amount || strtoupper( (string) ( $invoice['currency'] ?? '' ) ) !== strtoupper( $currency ) ) {
 			self::note_once( $donation_id, 'mismatch-' . ( $invoice['id'] ?? '' ), 'ArionPay invoice ' . ( $invoice['id'] ?? '' ) . ' is paid, but its amount or currency does not match this donation. NOT completed: check it in your ArionPay dashboard.' );
 			return 'mismatch';
+		}
+		if ( ! empty( $invoice['test'] ) && ! charitable_get_option( 'test_mode', false ) ) {
+			// Anyone can pay a test invoice with pretend money on its checkout page: in live mode it never completes a
+			// donation, even one made while the site was still in test mode.
+			self::note_once( $donation_id, 'test-in-live-' . ( $invoice['id'] ?? '' ), 'ArionPay invoice ' . ( $invoice['id'] ?? '' ) . ' is a TEST invoice (paid with pretend money, no real payment). This site is now in live mode, so the donation was NOT completed.' );
+			return 'test_in_live';
 		}
 		$lock = 'charitable_arionpay_' . (int) $donation_id;
 		if ( '1' !== (string) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 20)', $lock ) ) ) {

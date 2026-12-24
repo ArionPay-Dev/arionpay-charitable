@@ -3,7 +3,7 @@
  * Plugin Name:       ArionPay for Charitable
  * Plugin URI:        https://arionpay.com
  * Description:       Accept crypto donations (Bitcoin, USDT, Litecoin, Ethereum, TRON and more) in Charitable through ArionPay. The money goes straight to your own wallet.
- * Version:           1.0.0
+ * Version:           1.0.1
  * Requires at least: 5.9
  * Requires PHP:      7.4
  * Requires Plugins:  charitable
@@ -18,7 +18,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'ARIONPAY_CHARITABLE_VERSION', '1.0.0' );
+define( 'ARIONPAY_CHARITABLE_VERSION', '1.0.1' );
 define( 'ARIONPAY_CHARITABLE_DIR', plugin_dir_path( __FILE__ ) );
 
 /**
